@@ -1,6 +1,8 @@
 -- Open Brain: Postgres + pgvector schema (Ollama nomic-embed-text)
 -- Run this once when using EMBEDDING_PROVIDER=ollama (768 dimensions).
--- If you already have a thoughts table with vector(1536), run: DROP TABLE IF EXISTS thoughts; then run this file.
+-- Then run migrations/001-search-and-retirement.sql; "npm run init-db" does both.
+-- If you already have a thoughts table with vector(1536), first run (this deletes every note):
+-- DROP TABLE IF EXISTS thoughts; DROP TABLE IF EXISTS brain_meta;
 -- Requires: Postgres 15+ with pgvector extension.
 
 CREATE EXTENSION IF NOT EXISTS vector;

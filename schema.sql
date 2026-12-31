@@ -1,5 +1,6 @@
 -- Open Brain: Postgres + pgvector schema
--- Run this once (e.g. in Supabase SQL editor or psql) before starting the MCP server.
+-- Run this once (e.g. in Supabase SQL editor or psql), then migrations/001-search-and-retirement.sql,
+-- before starting the MCP server. "npm run init-db" does both.
 -- Requires: Postgres 15+ with pgvector extension.
 
 CREATE EXTENSION IF NOT EXISTS vector;
