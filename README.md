@@ -178,6 +178,7 @@ Restart the client after changing the config.
 | Tool | Purpose |
 |------|--------|
 | **capture_thought** | Save a note. Optional: `source`, `project`, `kind` (`decision`, `preference`, `lesson`, `result` or `progress`), `private`, `replaces` (ids of the notes this one makes out of date). An exact copy of an active note is refused. |
+| **set_private** | Mark saved notes private, or not private again, by id (`ids`, up to 50, and `private`). The text is not changed. |
 | **search_brain** | Search by words and meaning. Optional: `limit` (1 to 50, default 10), `project`, `kind`, `since`, `until`, `include_private`. |
 | **list_recent** | Newest notes first. Optional: `limit` (1 to 100, default 20), `days`, and the same filters as search. |
 | **read_thought** | One note in full by id. Search and the recent list cut long notes. |
@@ -223,7 +224,7 @@ By default the server uses **OpenAI `text-embedding-3-small`** (1536 dimensions)
 
 - `schema.sql` – Postgres + pgvector schema for OpenAI (1536 dims). `schema-ollama.sql` for Ollama/Google (768 dims). Both include `updated_at` and `invalidated_at` for soft-delete support.
 - `src/index.ts` – Starts the MCP server over stdio. `src/server.ts` – its tools and the rules for agents.
-- `src/db.ts` – Postgres queries: save, search, recent list, stats, retire and restore. `src/notes.ts` – kinds, project names and numbers.
+- `src/db.ts` – Postgres queries: save, search, recent list, stats, retire, restore and the private mark. `src/notes.ts` – kinds, project names and numbers.
 - `migrations/` – Changes on top of the schema files. `test/` – `npm test`, against an in-process Postgres.
 - `src/embeddings.ts` – Embedding calls (OpenAI, Google Gemini, or Ollama, env-driven).
 - `src/capture_cli.ts` – agent-free capture: `node dist/capture_cli.js --content "..." [--source name]` embeds and inserts one thought, then prints `{"ok":true,"id":"..."}`.
