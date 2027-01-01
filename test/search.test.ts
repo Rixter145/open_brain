@@ -117,3 +117,10 @@ test("a stored note with an all-zero vector does not rank as the closest match",
   assert.equal((await b.found("search_brain", { query: "boiler service April" }))[0], wanted);
   assert.doesNotMatch(answer, /NaN/);
 });
+
+test("only the tools that write nothing are marked read-only", async () => {
+  const { client } = await brain();
+  const { tools } = await client.listTools();
+  const marked = tools.filter((tool) => tool.annotations?.readOnlyHint).map((tool) => tool.name);
+  assert.deepEqual(marked.sort(), ["brain_stats", "list_recent", "read_thought", "search_brain"]);
+});
