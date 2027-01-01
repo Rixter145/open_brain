@@ -135,6 +135,7 @@ export function createServer(embed: (value: string) => Promise<number[]> = defau
     "search_brain",
     {
       title: "Search brain",
+      annotations: { readOnlyHint: true },
       description:
         "Search by meaning and words; search before starting work or saying something is unknown. Put the project name and exact " +
         "issue or pull request numbers in the query: notes holding every number come first. Newer notes rank a little higher; " +
@@ -162,6 +163,7 @@ export function createServer(embed: (value: string) => Promise<number[]> = defau
     "read_thought",
     {
       title: "Read thought",
+      annotations: { readOnlyHint: true },
       description: "Read one note whole by id, including a retired one and what replaced it.",
       inputSchema: {
         id: id.describe("Note id"),
@@ -181,6 +183,7 @@ export function createServer(embed: (value: string) => Promise<number[]> = defau
     "list_recent",
     {
       title: "List recent thoughts",
+      annotations: { readOnlyHint: true },
       description:
         "List notes newest first, for questions about time: last N days, or between two dates. Long notes are cut: use read_thought.",
       inputSchema: {
@@ -202,6 +205,7 @@ export function createServer(embed: (value: string) => Promise<number[]> = defau
     "brain_stats",
     {
       title: "Brain stats",
+      annotations: { readOnlyHint: true },
       description: "See how many notes are in your Open Brain and recent activity (last 7 and 30 days).",
       inputSchema: {},
     },
