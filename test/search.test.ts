@@ -80,6 +80,35 @@ test("a private note appears only when private notes are asked for", async () =>
   assert.match(await b.call("read_thought", { id: family, include_private: true }), /school play/);
 });
 
+test("a saved note can be marked private and back without changing its text", async () => {
+  const b = await brain();
+  const hidden = await b.save("garden: the blue hose is kept in the shed");
+  const shown = await b.save("workshop: the shed door sticks when wet");
+  const retired = await b.save("garden: the green hose was kept in the shed");
+  await b.call("invalidate_thought", { id: retired });
+  const stored = async () =>
+    (await b.db.query("SELECT id, content, created_at, embedding::text AS embedding FROM thoughts ORDER BY id")).rows;
+  const before = await stored();
+  const unknown = "00000000-0000-4000-8000-000000000000";
+
+  assert.equal(
+    await b.call("set_private", { ids: [hidden.toUpperCase(), retired, unknown], private: true }),
+    `Now private: ${hidden}, ${retired}\nNo note with id: ${unknown}`
+  );
+  assert.equal(await b.call("set_private", { ids: [hidden], private: true }), `Already private: ${hidden}`);
+  for (const tool of ["search_brain", "list_recent"] as const) {
+    assert.deepEqual(await b.found(tool, { query: "shed" }), [shown], tool);
+    assert.deepEqual((await b.found(tool, { query: "shed", include_private: true })).sort(), [hidden, shown].sort());
+  }
+  // A retired note keeps the mark when it comes back.
+  await b.call("restore_thought", { id: retired });
+  assert.deepEqual(await b.found("search_brain", { query: "shed" }), [shown]);
+
+  assert.equal(await b.call("set_private", { ids: [hidden], private: false }), `Now not private: ${hidden}`);
+  assert.deepEqual((await b.found("search_brain", { query: "shed" })).sort(), [hidden, shown].sort());
+  assert.deepEqual(await stored(), before);
+});
+
 test("fifty results are returned when fifty are asked for, each with a match score and long ones cut", async () => {
   const b = await brain();
   for (let n = 0; n < 60; n++) await b.save(`garden log entry ${"x".repeat(n + 1)} watered the tomatoes`);
