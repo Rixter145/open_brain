@@ -5,6 +5,7 @@ import {
   insertThought,
   invalidateThought,
   restoreThought,
+  setPrivate,
   getThought,
   searchThoughts,
   listRecentThoughts,
@@ -129,6 +130,30 @@ export function createServer(embed: (value: string) => Promise<number[]> = defau
           ? `Restored thought ${noteId}.`
           : `No retired thought ${noteId} (already active or not found).`
       )
+  );
+
+  server.registerTool(
+    "set_private",
+    {
+      title: "Set private",
+      description:
+        "Mark saved notes private, or not private again, by id. A private note is hidden unless a " +
+        "search or list asks for private notes. The text is not changed.",
+      inputSchema: {
+        ids: z.array(id).min(1).max(50).describe("Note ids from search_brain / list_recent / capture_thought"),
+        private: z.boolean().describe("true hides the notes from ordinary searches; false shows them again"),
+      },
+    },
+    async ({ ids, private: isPrivate }) =>
+      answer(async () => {
+        const { changed, unchanged, missing } = await setPrivate(ids, isPrivate);
+        const state = isPrivate ? "private" : "not private";
+        const lines: string[] = [];
+        if (changed.length) lines.push(`Now ${state}: ${changed.join(", ")}`);
+        if (unchanged.length) lines.push(`Already ${state}: ${unchanged.join(", ")}`);
+        if (missing.length) lines.push(`No note with id: ${missing.join(", ")}`);
+        return lines.join("\n");
+      })
   );
 
   server.registerTool(

@@ -252,6 +252,30 @@ export async function invalidateThought(id: string, options: { replacedBy?: stri
   });
 }
 
+/** Turns the private mark on or off, on active and retired notes alike. Ids come back lower-cased. */
+export async function setPrivate(
+  ids: string[],
+  isPrivate: boolean
+): Promise<{ changed: string[]; unchanged: string[]; missing: string[] }> {
+  const asked = [...new Set(ids.map((id) => id.toLowerCase()))];
+  return withClient(async (client) => {
+    const updated = await client.query(
+      `UPDATE thoughts SET private = $2, updated_at = now()
+        WHERE id = ANY($1::uuid[]) AND private <> $2
+        RETURNING id`,
+      [asked, isPrivate]
+    );
+    const known = await client.query("SELECT id FROM thoughts WHERE id = ANY($1::uuid[])", [asked]);
+    const changed = asked.filter((id) => updated.rows.some((r) => r.id === id));
+    const found = asked.filter((id) => known.rows.some((r) => r.id === id));
+    return {
+      changed,
+      unchanged: found.filter((id) => !changed.includes(id)),
+      missing: asked.filter((id) => !found.includes(id)),
+    };
+  });
+}
+
 /** Brings a retired note back. It no longer expires by age: someone chose to keep it. */
 export async function restoreThought(id: string): Promise<number> {
   return withClient(async (client) => {
