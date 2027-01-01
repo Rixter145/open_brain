@@ -233,10 +233,10 @@ By default the server uses **OpenAI `text-embedding-3-small`** (1536 dimensions)
 
 These read `DATABASE_URL` from the local password store (`pass openbrain/db_url`) when they run, so the URL is not kept in a file. Run them from the repo root after `npm run build`.
 
-- `node scripts/brain-stats.mjs` – active and invalidated counts, and the oldest and newest active dates.
-- `node scripts/capture-thought.mjs "text" [--source name] [--topics a,b]` – embeds the text with the configured `EMBEDDING_PROVIDER` and inserts it. If embedding fails, nothing is inserted.
-- `node scripts/invalidate-thought.mjs <uuid> [<uuid> ...]` – soft-deletes thoughts by id.
-- `node scripts/search-brain.mjs "text" [--limit n]` – case-insensitive text match on the active notes. It is not semantic search; use the `search_brain` tool for meaning-based search.
+- `node scripts/brain-stats.mjs` – active and invalidated counts, and the oldest and newest active dates. A progress note past its date counts as invalidated.
+- `node scripts/capture-thought.mjs "text" [--source name] [--topics a,b]` – embeds the text with the configured `EMBEDDING_PROVIDER` and saves it as the server does, so a model other than the database's and an exact copy are refused. If embedding fails, nothing is inserted.
+- `node scripts/invalidate-thought.mjs <uuid> [<uuid> ...]` – soft-deletes thoughts by id and records that it was done by hand. A note already retired is left as it is.
+- `node scripts/search-brain.mjs "text" [--limit n] [--include-private]` – case-insensitive text match on the active notes, leaving out private notes unless asked. It is not semantic search; use the `search_brain` tool for meaning-based search.
 
 `capture-thought.mjs` writes the `memory_type`, `provenance`, `confidence` and `scope` columns, which `schema.sql` does not create. Use it only with a table that has them.
 
