@@ -5,7 +5,7 @@
 ## Purpose
 
 <!-- AGENTS-PURPOSE START -->
-One shared memory layer for Cursor, Claude, and any MCP client: thoughts stored in **Postgres + pgvector**, exposed via an **MCP server** with semantic search, capture, and soft-delete (invalidation).
+One shared memory layer for Cursor, Claude, and any MCP client: thoughts stored in **Postgres + pgvector**, exposed via an **MCP server** with word and meaning search, capture, and retirement of stale notes (soft-delete).
 <!-- AGENTS-PURPOSE END -->
 
 ## Navigation
@@ -14,6 +14,8 @@ One shared memory layer for Cursor, Claude, and any MCP client: thoughts stored 
 ### Subfolders
 - [scripts/](./scripts/AGENTS.md) — Workspace folder: scripts
 - [src/](./src/AGENTS.md) — Workspace folder: src
+- `migrations/` — SQL applied on top of the schema files
+- `test/` — `npm test`, against an in-process Postgres
 
 ### Key files
 - `AGENTS.md`

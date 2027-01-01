@@ -13,11 +13,14 @@ await client.connect();
 
 const stats = await client.query(`
   SELECT
-    COUNT(*) FILTER (WHERE invalidated_at IS NULL) AS active,
-    COUNT(*) FILTER (WHERE invalidated_at IS NOT NULL) AS invalidated,
-    MIN(created_at) FILTER (WHERE invalidated_at IS NULL) AS oldest,
-    MAX(created_at) FILTER (WHERE invalidated_at IS NULL) AS newest
-  FROM thoughts
+    COUNT(*) FILTER (WHERE active) AS active,
+    COUNT(*) FILTER (WHERE NOT active) AS invalidated,
+    MIN(created_at) FILTER (WHERE active) AS oldest,
+    MAX(created_at) FILTER (WHERE active) AS newest
+  FROM (
+    SELECT created_at, invalidated_at IS NULL AND (expires_at IS NULL OR expires_at > now()) AS active
+    FROM thoughts
+  ) AS notes
 `);
 
 const s = stats.rows[0];
