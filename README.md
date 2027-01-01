@@ -185,7 +185,7 @@ Restart the client after changing the config.
 | **invalidate_thought** | Retire a note by id, optionally naming the note that replaced it (`replaced_by`). |
 | **restore_thought** | Bring a retired note back. A restored progress note does not expire again. |
 
-All tools return plain text so any model can read the results. `private` is a filter for what agents see by default, not access control: anyone with the database can read every note.
+`search_brain`, `list_recent`, `read_thought` and `brain_stats` are marked read-only (`readOnlyHint`), so a client can run them without asking first. All tools return plain text so any model can read the results. `private` is a filter for what agents see by default, not access control: anyone with the database can read every note.
 
 ### Search results
 
