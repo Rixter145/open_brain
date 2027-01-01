@@ -194,7 +194,19 @@ By default the server uses **OpenAI `text-embedding-3-small`** (1536 dimensions)
 - `src/index.ts` – MCP server: 5 tools (capture, search, list, stats, invalidate).
 - `src/db.ts` – Postgres queries: insert, semantic search, recent list, stats, and soft-delete (all reads filter `WHERE invalidated_at IS NULL`).
 - `src/embeddings.ts` – Embedding calls (OpenAI, Google Gemini, or Ollama, env-driven).
-- `scripts/` – `init-db.mjs` (create schema), `test-env.mjs` (validate config), `test-save.mjs` (insert test thought), `encode-password.mjs` (URL-encode a DB password with special chars).
+- `src/capture_cli.ts` – agent-free capture: `node dist/capture_cli.js --content "..." [--source name]` embeds and inserts one thought, then prints `{"ok":true,"id":"..."}`.
+- `scripts/` – `init-db.mjs` (create schema), `test-env.mjs` (validate config), `test-save.mjs` (insert test thought), `encode-password.mjs` (URL-encode a DB password with special chars), and the helper scripts below.
+
+## Helper scripts
+
+These read `DATABASE_URL` from the local password store (`pass openbrain/db_url`) when they run, so the URL is not kept in a file. Run them from the repo root after `npm run build`.
+
+- `node scripts/brain-stats.mjs` – active and invalidated counts, and the oldest and newest active dates.
+- `node scripts/capture-thought.mjs "text" [--source name] [--topics a,b]` – embeds the text with the configured `EMBEDDING_PROVIDER` and inserts it. If embedding fails, nothing is inserted.
+- `node scripts/invalidate-thought.mjs <uuid> [<uuid> ...]` – soft-deletes thoughts by id.
+- `node scripts/search-brain.mjs "text" [--limit n]` – case-insensitive text match on the active notes. It is not semantic search; use the `search_brain` tool for meaning-based search.
+
+`capture-thought.mjs` writes the `memory_type`, `provenance`, `confidence` and `scope` columns, which `schema.sql` does not create. Use it only with a table that has them.
 
 ## Publishing to npm
 
