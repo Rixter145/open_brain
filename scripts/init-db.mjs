@@ -4,6 +4,7 @@
  * Chooses schema from EMBEDDING_PROVIDER: OpenAI (default) → schema.sql (1536 dims),
  * Ollama/Google → schema-ollama.sql (768 dims).
  * Usage: node scripts/init-db.mjs
+ * For a new database. To upgrade one that already holds notes, use: npm run migrate
  * Requires: .env with DATABASE_URL set.
  */
 import "dotenv/config";
@@ -28,11 +29,13 @@ async function main() {
   }
 
   const sql = readFileSync(schemaPath, "utf8");
+  const upgrade = readFileSync(join(__dirname, "..", "migrations", "001-search-and-retirement.sql"), "utf8");
   const client = new pg.Client({ connectionString: url });
 
   try {
     await client.connect();
     await client.query(sql);
+    await client.query(upgrade);
     console.log(`OK: thoughts table created (${dims} dimensions, ${schemaFile}).`);
   } catch (err) {
     console.error("FAIL:", err.message);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Searches Open Brain.
- * Usage: node scripts/search-brain.mjs "query" [--limit 5]
+ * Usage: node scripts/search-brain.mjs "query" [--limit 5] [--include-private]
  */
 import 'dotenv/config';
 import pg from 'pg';
@@ -20,10 +20,12 @@ const result = await client.query(
   `SELECT id, created_at, source, topics, substring(content, 1, 200) as snippet
    FROM thoughts
    WHERE invalidated_at IS NULL
+   AND (expires_at IS NULL OR expires_at > now())
+   AND ($3 OR NOT private)
    AND content ILIKE $1
    ORDER BY created_at DESC
    LIMIT $2`,
-  [`%${query}%`, limit]
+  [`%${query}%`, limit, args.includes('--include-private')]
 );
 
 for (const row of result.rows) {

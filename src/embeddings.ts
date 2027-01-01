@@ -81,6 +81,13 @@ async function embedOpenAI(text: string): Promise<number[]> {
   return vec;
 }
 
+/** Names the model notes are indexed with, to compare with what the database records. */
+export function embeddingModel(): string {
+  if (useGoogle()) return `google:${GOOGLE_MODEL}`;
+  if (useOllama()) return `ollama:${OLLAMA_MODEL}`;
+  return `openai:${OPENAI_MODEL}`;
+}
+
 export async function embed(text: string): Promise<number[]> {
   if (useGoogle()) return embedGoogle(text);
   if (useOllama()) return embedOllama(text);
