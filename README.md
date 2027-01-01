@@ -1,10 +1,10 @@
 # Open Brain – MCP server
 
-One shared memory layer for Cursor, Claude, and any MCP client: thoughts stored in **Postgres + pgvector**, exposed via an **MCP server** with semantic search and capture.
+One shared memory layer for Cursor, Claude, and any MCP client: thoughts stored in **Postgres + pgvector**, exposed via an **MCP server** with search, capture and retirement of stale notes.
 
 - **Capture**: Save thoughts from any client; each is embedded and stored with its row id.
-- **Retrieve**: Semantic search by meaning, list recent thoughts, or view stats. Results include the row id.
-- **Invalidate**: Soft-delete a thought by id — it stops appearing in search and counts but is never hard-deleted.
+- **Retrieve**: Search by words and meaning together, list recent thoughts, or view stats. Results include the row id.
+- **Retire**: Stale notes leave search and counts by [fixed rules](#retiring-stale-notes) or by id. They are never hard-deleted and can be restored.
 - **Same brain everywhere**: One Postgres DB and one MCP server; point Cursor, Claude Desktop, and other clients at it.
 
 ## Prerequisites
@@ -22,7 +22,7 @@ One shared memory layer for Cursor, Claude, and any MCP client: thoughts stored 
    npm run build
    ```
 2. **Env**: Edit `.env` in the project root and set `DATABASE_URL` and your embedding provider key (`OPENAI_API_KEY`, `GOOGLE_API_KEY`, or use `EMBEDDING_PROVIDER=ollama`).
-3. **Database**: If you don’t have a DB yet, follow [Database setup](#1-database-setup) below (Supabase free tier is the easiest). Then run [schema.sql](schema.sql) once.
+3. **Database**: If you don’t have a DB yet, follow [Database setup](#1-database-setup) below (Supabase free tier is the easiest). Then create the tables with `npm run init-db`. A database that already holds notes is [upgraded](#upgrading-a-database) instead.
 4. **Client**: Add the Open Brain MCP server in your MCP client (see [Connect clients](#3-connect-clients) below), then reload.
 
 ---
@@ -36,7 +36,7 @@ To avoid paying for OpenAI, you can use **Ollama** with **nomic-embed-text** (ru
    `ollama pull nomic-embed-text`
 3. **In `.env`:** set `EMBEDDING_PROVIDER=ollama`. Optionally set `OLLAMA_HOST=http://localhost:11434` if Ollama runs elsewhere. You do **not** need `OPENAI_API_KEY`.
 4. **Database:** The Ollama model uses **768 dimensions** (not 1536). If you already have a `thoughts` table from the OpenAI schema, drop it and re-run the Ollama schema:  
-   In Supabase SQL Editor, run `DROP TABLE IF EXISTS thoughts;` then paste and run the contents of [schema-ollama.sql](schema-ollama.sql).
+   In Supabase SQL Editor, run `DROP TABLE IF EXISTS thoughts; DROP TABLE IF EXISTS brain_meta;` then paste and run [schema-ollama.sql](schema-ollama.sql) and [migrations/001-search-and-retirement.sql](migrations/001-search-and-retirement.sql). Dropping the table deletes every note in it.
 5. **Cursor MCP:** In the Open Brain server env, include `EMBEDDING_PROVIDER=ollama` (and optionally `OLLAMA_HOST`). No `OPENAI_API_KEY` needed.
 6. Restart Cursor (or reload the window).
 
@@ -50,7 +50,7 @@ To use **Google AI Studio (Gemini)** for embeddings instead of OpenAI:
 
 1. **Get an API key** at [Google AI Studio](https://aistudio.google.com/app/apikey). Sign in, create or select a project, and create an API key.
 2. **In `.env`:** set `EMBEDDING_PROVIDER=google` and `GOOGLE_API_KEY=your-key`. You do **not** need `OPENAI_API_KEY`.
-3. **Database:** Google embeddings use **768 dimensions** (same as Ollama). Use the same schema: if you don’t already have a 768-dim table, run [schema-ollama.sql](schema-ollama.sql) (or run `DROP TABLE IF EXISTS thoughts;` then the contents of schema-ollama.sql).
+3. **Database:** Google embeddings use **768 dimensions** (same as Ollama). Use the same schema: if you don’t already have a 768-dim table, run `npm run init-db`.
 4. **Cursor MCP:** In the Open Brain server env, include `EMBEDDING_PROVIDER=google` and `GOOGLE_API_KEY`. No `OPENAI_API_KEY` needed.
 5. Restart Cursor (or reload the window).
 
@@ -89,6 +89,7 @@ Open Brain needs **Postgres 15+** with the **pgvector** extension. The easiest w
    - Click **New query**.  
    - Open [schema.sql](schema.sql) in this repo, copy its **entire** contents, paste into the editor, and click **Run** (or Ctrl+Enter).  
    - You should see “Success. No rows returned.” The `thoughts` table and vector index are now created.
+   - Do the same with [migrations/001-search-and-retirement.sql](migrations/001-search-and-retirement.sql).
 
 5. **Use the same `DATABASE_URL`** in your `.env` and in Cursor’s MCP config for the Open Brain server.
 
@@ -98,7 +99,7 @@ If you use another host (e.g. Neon, Railway, or your own server):
 
 - Ensure **pgvector** is enabled (run `CREATE EXTENSION IF NOT EXISTS vector;` if needed).
 - Connection string format: `postgresql://USER:PASSWORD@HOST:PORT/DATABASE`.
-- Run the contents of [schema.sql](schema.sql) once (e.g. via `psql $DATABASE_URL -f schema.sql` or your host’s SQL runner).
+- Run [schema.sql](schema.sql) and then [migrations/001-search-and-retirement.sql](migrations/001-search-and-retirement.sql) once (e.g. via `psql $DATABASE_URL -f schema.sql` or your host’s SQL runner).
 
 ## 2. Install and run the MCP server
 
@@ -176,35 +177,66 @@ Restart the client after changing the config.
 
 | Tool | Purpose |
 |------|--------|
-| **capture_thought** | Save a thought (content + optional source). It is embedded and stored. Returns the row id. |
-| **search_brain** | Semantic search by meaning (e.g. “career change”, “meeting with Sarah”). Each result includes its row id. |
-| **list_recent** | List recent thoughts (optional: last N days). Each result includes its row id. |
-| **brain_stats** | Count of thoughts and activity in the last 7 and 30 days. |
-| **invalidate_thought** | Soft-delete a thought by id. It stops appearing in `search_brain`, `list_recent`, and `brain_stats`. The row is hidden, not deleted — reversible in SQL if needed. |
+| **capture_thought** | Save a note. Optional: `source`, `project`, `kind` (`decision`, `preference`, `lesson`, `result` or `progress`), `private`, `replaces` (ids of the notes this one makes out of date). An exact copy of an active note is refused. |
+| **search_brain** | Search by words and meaning. Optional: `limit` (1 to 50, default 10), `project`, `kind`, `since`, `until`, `include_private`. |
+| **list_recent** | Newest notes first. Optional: `limit` (1 to 100, default 20), `days`, and the same filters as search. |
+| **read_thought** | One note in full by id. Search and the recent list cut long notes. |
+| **brain_stats** | Count of active notes and activity in the last 7 and 30 days. |
+| **invalidate_thought** | Retire a note by id, optionally naming the note that replaced it (`replaced_by`). |
+| **restore_thought** | Bring a retired note back. A restored progress note does not expire again. |
 
-All tools return plain text so any model can interpret the results. `search_brain`, `list_recent`, and `brain_stats` automatically exclude invalidated thoughts. To invalidate, pass the id from any result to `invalidate_thought`.
+All tools return plain text so any model can read the results. `private` is a filter for what agents see by default, not access control: anyone with the database can read every note.
+
+### Search results
+
+Search ranks notes by combining their rank by meaning with their rank by words, and lifts newer notes mildly. Notes holding every number in the query (such as `PR #12`) come first. Each result shows its id and a match score (how close its meaning is), which compares results within one answer only. A `project` filter also matches notes with no project whose text names it. Dates are `YYYY-MM-DD` in UTC.
+
+### Retiring stale notes
+
+Retirement follows fixed rules, with no AI. Each records its reason.
+
+- A new note that names older ones in `replaces` retires them at once.
+- A `result` note retires the `progress` notes of the same project about the same issue or pull request. A note is about the first number it names; a result also covers any number it says it closes or fixes.
+- A `progress` note expires 30 days after it was saved.
+
+Other notes never retire by age.
+
+### Rules for agents
+
+The server hands every client the same short rules in its instructions (`RULES` in [src/server.ts](src/server.ts)): look first, ask precisely, prefer the newest, save what lasts, retire what is stale, never save secrets.
+
+## Upgrading a database
+
+A database created before these features needs its migration once. It keeps every note's text, and clients on an older build keep working. An older build does not filter private notes, shows an expired progress note until a newer server saves something, and does not check the embedding model.
+
+```bash
+npm run migrate -- /path/outside/the/repository
+```
+
+It reads `DATABASE_URL` and the embedding settings from `.env`, writes every note (private ones included) to a backup file in that folder, then applies the change in one transaction. It records the embedding model only after that model reproduces the stored vectors. From then on the server refuses to search or save with a different model.
 
 ## Embedding model
 
-By default the server uses **OpenAI `text-embedding-3-small`** (1536 dimensions). If `EMBEDDING_PROVIDER=ollama` (or `OPENAI_API_KEY` is unset and `OLLAMA_HOST` is set), it uses **Ollama `nomic-embed-text`** (768 dimensions). If `EMBEDDING_PROVIDER=google` or `gemini`, it uses **Google Gemini text-embedding** (768 dimensions via `outputDimensionality`). Use the matching schema: [schema.sql](schema.sql) for OpenAI (1536 dims), [schema-ollama.sql](schema-ollama.sql) for Ollama or Google (768 dims). Do not change the embedding model without re-embedding existing rows.
+By default the server uses **OpenAI `text-embedding-3-small`** (1536 dimensions). If `EMBEDDING_PROVIDER=ollama` (or `OPENAI_API_KEY` is unset and `OLLAMA_HOST` is set), it uses **Ollama `nomic-embed-text`** (768 dimensions). If `EMBEDDING_PROVIDER=google` or `gemini`, it uses **Google Gemini text-embedding** (768 dimensions via `outputDimensionality`). Use the matching schema: [schema.sql](schema.sql) for OpenAI (1536 dims), [schema-ollama.sql](schema-ollama.sql) for Ollama or Google (768 dims). Do not change the embedding model without re-embedding existing rows. After re-embedding, record the new model too, or the server refuses to search and save: `UPDATE brain_meta SET value = 'google:gemini-embedding-001' WHERE key = 'embedding_model';` (the value is the provider and model: `google:gemini-embedding-001`, `ollama:nomic-embed-text` or `openai:text-embedding-3-small`).
 
 ## Project layout
 
 - `schema.sql` – Postgres + pgvector schema for OpenAI (1536 dims). `schema-ollama.sql` for Ollama/Google (768 dims). Both include `updated_at` and `invalidated_at` for soft-delete support.
-- `src/index.ts` – MCP server: 5 tools (capture, search, list, stats, invalidate).
-- `src/db.ts` – Postgres queries: insert, semantic search, recent list, stats, and soft-delete (all reads filter `WHERE invalidated_at IS NULL`).
+- `src/index.ts` – Starts the MCP server over stdio. `src/server.ts` – its tools and the rules for agents.
+- `src/db.ts` – Postgres queries: save, search, recent list, stats, retire and restore. `src/notes.ts` – kinds, project names and numbers.
+- `migrations/` – Changes on top of the schema files. `test/` – `npm test`, against an in-process Postgres.
 - `src/embeddings.ts` – Embedding calls (OpenAI, Google Gemini, or Ollama, env-driven).
 - `src/capture_cli.ts` – agent-free capture: `node dist/capture_cli.js --content "..." [--source name]` embeds and inserts one thought, then prints `{"ok":true,"id":"..."}`.
-- `scripts/` – `init-db.mjs` (create schema), `test-env.mjs` (validate config), `test-save.mjs` (insert test thought), `encode-password.mjs` (URL-encode a DB password with special chars), and the helper scripts below.
+- `scripts/` – `init-db.mjs` (create schema), `migrate.mjs` (back up and upgrade), `test-env.mjs` (validate config), `test-save.mjs` (insert test thought), `encode-password.mjs` (URL-encode a DB password with special chars), and the helper scripts below.
 
 ## Helper scripts
 
 These read `DATABASE_URL` from the local password store (`pass openbrain/db_url`) when they run, so the URL is not kept in a file. Run them from the repo root after `npm run build`.
 
-- `node scripts/brain-stats.mjs` – active and invalidated counts, and the oldest and newest active dates.
-- `node scripts/capture-thought.mjs "text" [--source name] [--topics a,b]` – embeds the text with the configured `EMBEDDING_PROVIDER` and inserts it. If embedding fails, nothing is inserted.
-- `node scripts/invalidate-thought.mjs <uuid> [<uuid> ...]` – soft-deletes thoughts by id.
-- `node scripts/search-brain.mjs "text" [--limit n]` – case-insensitive text match on the active notes. It is not semantic search; use the `search_brain` tool for meaning-based search.
+- `node scripts/brain-stats.mjs` – active and invalidated counts, and the oldest and newest active dates. A progress note past its date counts as invalidated.
+- `node scripts/capture-thought.mjs "text" [--source name] [--topics a,b]` – embeds the text with the configured `EMBEDDING_PROVIDER` and saves it as the server does, so a model other than the database's and an exact copy are refused. If embedding fails, nothing is inserted.
+- `node scripts/invalidate-thought.mjs <uuid> [<uuid> ...]` – soft-deletes thoughts by id and records that it was done by hand. A note already retired is left as it is.
+- `node scripts/search-brain.mjs "text" [--limit n] [--include-private]` – case-insensitive text match on the active notes, leaving out private notes unless asked. It is not semantic search; use the `search_brain` tool for meaning-based search.
 
 `capture-thought.mjs` writes the `memory_type`, `provenance`, `confidence` and `scope` columns, which `schema.sql` does not create. Use it only with a table that has them.
 
@@ -218,6 +250,7 @@ npm rejects unscoped `open-brain` as too similar to an existing package. To publ
 
 The `prepublishOnly` script builds before publish; the package includes only `dist/`. A pre-built package may also be available on npm; see the npx config above and use that package name if you prefer not to build from source.
 
-## Optional: metadata extraction
+## History
 
-The plan mentioned optional metadata (people, topics, type, action items) via an LLM call. The current schema and table support these columns; the server currently only stores `content`, `embedding`, and `source`. You can extend `capture_thought` to call an LLM, parse the response, and fill `people`, `topics`, `type`, and `action_items` in `insertThought`.
+- 2026-12-31: Search by meaning alone, and retirement only by hand, were replaced by the search and retirement rules above, as approved in [issue #3](https://github.com/Rixter145/open_brain/issues/3).
+- 2026-12-31: The suggestion to extract people, topics, type and action items with a language model was removed: `type` now holds a note's kind (same issue). The server does not fill the other three.

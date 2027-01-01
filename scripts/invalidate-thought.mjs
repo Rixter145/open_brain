@@ -8,8 +8,9 @@ import pg from 'pg';
 import { execSync } from 'child_process';
 
 const dbUrl = execSync('pass openbrain/db_url', { encoding: 'utf8' }).trim();
-const client = new pg.Client({ connectionString: dbUrl });
-await client.connect();
+const pool = new pg.Pool({ connectionString: dbUrl });
+const { invalidateThought, setDatabase } = await import('../dist/db.js');
+setDatabase(pool);
 
 const uuids = process.argv.slice(2);
 if (uuids.length === 0) {
@@ -17,10 +18,12 @@ if (uuids.length === 0) {
   process.exit(1);
 }
 
+let retired = 0;
 for (const id of uuids) {
-  await client.query('UPDATE thoughts SET invalidated_at = NOW() WHERE id = $1', [id]);
-  console.log(`✓ Invalidated: ${id}`);
+  const done = await invalidateThought(id);
+  retired += done;
+  console.log(done ? `✓ Invalidated: ${id}` : `- Not found or already retired: ${id}`);
 }
 
-await client.end();
-console.log(`Done — ${uuids.length} thought(s) invalidated.`);
+await pool.end();
+console.log(`Done — ${retired} thought(s) invalidated.`);
